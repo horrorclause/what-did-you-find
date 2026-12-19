@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What did you find?</title>
+<meta name="claude:search" content="A recon helper for penetration testers: paste Nmap scan output and it lists each open service with what it is, why it matters, the first commands to run with the target filled in, and links to the matching ViceIntel.pro notes. It guesses the host's role, such as a Windows Domain Controller, suggests where to start, and flags gaps in the scan. Deep teal header with a code-style paste box, finding cards below. Similar to a port-to-attack cheat sheet or an enumeration checklist.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1213);--ink:light-dark(#14191a,#e6eeee);--mut:light-dark(#4f5d5f,#a2b3b5);--panel:light-dark(#eef5f4,#142022);--line:light-dark(#cfdedc,#27393b);--hint:light-dark(#ffe4ec,#3b1623);--pink:#ff4f81;--pinkink:light-dark(#c42557,#ff86a8);--aqua:#34cfc0;--code:#071c1f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:var(--pinkink)}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;line-height:1.08;margin:0}
+code,pre,textarea{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace}
+code{overflow-wrap:anywhere}
+.band{padding:clamp(24px,4vw,52px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:#06363b;color:#e7f5f3}
+header a{color:#ffc2d4}
+.top{display:flex;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;font-size:14px;margin-bottom:18px;color:#a9d6d0}
+h1{font-size:clamp(34px,5vw,50px);color:#fff}
+.lede{max-width:62ch;margin:10px 0 24px;color:#c3e6e1;font-size:17px}
+.tool{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:900px){.tool{grid-template-columns:minmax(0,1fr)}}
+textarea{display:block;width:100%;height:360px;resize:vertical;background:#03191c;color:#cdeee9;border:1px solid #1d5359;border-radius:10px;padding:14px;font-size:13.5px;line-height:1.5;white-space:pre;overflow:auto}
+textarea:focus,input:focus,select:focus,button:focus-visible,a:focus-visible{outline:3px solid var(--aqua);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.row span{font-size:14px;color:#a9d6d0;margin-right:2px}
+button{font:600 14px Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid #2a6b71;background:#0b4a50;color:#eaf7f5;cursor:pointer}
+button:hover{background:#105d64}
+button[aria-pressed=true]{background:var(--aqua);color:#032a2d;border-color:var(--aqua)}
+button.primary{background:var(--pink);border-color:var(--pink);color:#2a0612;font-size:16px;padding:0 20px}
+button.primary:hover{background:#ff7099}
+.go{flex-wrap:nowrap;align-items:flex-start}
+#status{font-size:15px;color:#e7f5f3;padding-top:10px;margin:0}
+#status.warn{color:#ffc2d4}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
+label{font-size:13px;color:#a9d6d0;display:block}
+input,select{display:block;width:100%;font:16px Inter,sans-serif;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid #2a6b71;background:#03191c;color:#fff;margin-top:4px}
+input::placeholder{color:#7fb3ad}
+.note{font-size:13px;color:#93c5bf;margin:10px 0 0}
+.verdict{background:#0a2c30;border:1px solid #1d5359;border-radius:12px;padding:clamp(16px,2.4vw,24px)}
+.verdict .kind{font-size:14px;color:#a9d6d0;margin:0 0 6px}
+.verdict h2{font-size:clamp(26px,3.2vw,36px);color:#fff}
+.meta{color:#c3e6e1;margin:8px 0 0;font-family:'JetBrains Mono',monospace;font-size:14px;overflow-wrap:anywhere}
+.why{margin:12px 0 0;color:#e7f5f3}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0}
+.chip{font:600 13px/1 'JetBrains Mono',monospace;padding:7px 10px;border-radius:99px;background:#123f44;color:#cdeee9;text-decoration:none}
+.chip.hi{background:var(--pink);color:#2a0612}
+.chip.mid{background:#1e6d72;color:#fff}
+.legend{font-size:13px;color:#93c5bf;margin:-6px 0 14px}
+.tips{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+.tips li{background:#052427;border-radius:8px;padding:10px 12px;font-size:15px}
+.tips pre{margin-top:6px}
+.empty{color:#c3e6e1}
+main h2{font-size:clamp(26px,3vw,34px);margin-bottom:6px}
+.sub{color:var(--mut);margin:0 0 18px;max-width:70ch}
+ol.start{margin:0 0 8px;padding-left:1.4em;display:grid;gap:8px;max-width:80ch;font-size:17px}
+ol.start a{color:var(--ink);text-decoration-color:var(--pink);text-underline-offset:3px}
+ol.start small{color:var(--mut);font-size:14px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,540px),1fr));gap:18px}
+.card{background:var(--panel);border-radius:12px;padding:clamp(16px,2vw,22px)}
+.card.ad{grid-column:1/-1;background:light-dark(#e3f4f2,#10292b)}
+.card h3{font-size:24px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.ports{font:600 14px 'JetBrains Mono',monospace;color:var(--mut)}
+.ver{font:13.5px 'JetBrains Mono',monospace;color:var(--mut);margin:6px 0 0;overflow-wrap:anywhere}
+.card p{margin:10px 0}
+.card b{font-weight:600}
+.hint{background:var(--hint);border-radius:8px;padding:10px 12px;margin:10px 0;font-size:15px}
+.hint pre{margin-top:8px}
+.cmd{margin:12px 0}
+.lab{font-size:14px;color:var(--mut);margin-bottom:4px}
+.box{display:flex;gap:8px;align-items:stretch}
+pre{margin:0;flex:1;background:var(--code);color:#d6f5f0;border-radius:8px;padding:11px 12px;font-size:13.5px;line-height:1.5;overflow-x:auto;white-space:pre}
+.copy{background:transparent;color:var(--ink);border:1px solid var(--line);flex:none}
+header .copy{color:#eaf7f5;border-color:#2a6b71}
+.copy:hover{background:var(--line)}
+header .copy:hover{background:#105d64}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.links span{font-size:14px;color:var(--mut)}
+.links a{font-size:14px;font-weight:600;padding:8px 12px;border-radius:99px;background:var(--bg);border:1px solid var(--line);text-decoration:none;color:var(--ink);min-height:36px;display:inline-flex;align-items:center}
+.links a:hover{border-color:var(--pink)}
+.nopage{font-size:14px;color:var(--mut)}
+.steps{margin:6px 0 0;padding-left:1.3em;display:grid;gap:14px}
+.steps>li::marker{font-weight:600}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:600}
+td code{font-size:13.5px}
+section+section{margin-top:clamp(32px,4vw,52px)}
+footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div class="top"><a href="https://viceintelpro.gitbook.io/viceintelpro/">ViceIntel.pro field notes</a><span>Recon helper</span></div>
+    <h1>What did you find?</h1>
+    <p class="lede">Paste your Nmap output. Each open service gets what it is, why it matters, the first commands to run, and the notes to read next.</p>
+    <div class="tool">
+      <div>
+        <label for="scan">Nmap output (normal, greppable or XML)</label>
+        <textarea id="scan" spellcheck="false" autocomplete="off" aria-describedby="status privacy"></textarea>
+        <div class="row go"><button type="button" id="go" class="primary">Analyze scan</button><span id="status" aria-live="polite"></span></div>
+        <div class="row" id="presets"><span>Examples:</span></div>
+        <div class="fields">
+          <div><label for="ip">Target IP</label><input id="ip" autocomplete="off" spellcheck="false"></div>
+          <div><label for="domain">Domain or hostname</label><input id="domain" autocomplete="off" spellcheck="false"></div>
+          <div id="hostwrap" hidden><label for="host">Host in this scan</label><select id="host"></select></div>
+        </div>
+        <p class="note" id="privacy">Results update as you paste; Analyze scan (or Ctrl+Enter) jumps to them. Runs entirely in your browser: nothing you paste is saved or sent anywhere. Leave the fields empty to use what the scan shows.</p>
+      </div>
+      <div class="verdict" id="verdict" aria-live="polite"></div>
+    </div>
+  </div>
+</header>
+<main class="band" id="out">
+  <div class="wrap">
+    <section id="startsec">
+      <h2>Where to start</h2>
+      <p class="sub">Ordered by what usually pays off first on a host like this. Each step links to its card below.</p>
+      <ol class="start" id="start"></ol>
+    </section>
+    <section>
+      <h2>Findings</h2>
+      <p class="sub">One card per service. Commands use the target from the scan; replace anything in angle brackets.</p>
+      <div class="cards" id="cards"></div>
+    </section>
+    <section id="vsec">
+      <h2>Check versions for public exploits</h2>
+      <p class="sub">Search Exploit-DB offline for every version Nmap identified. A match is a lead to verify, not a guaranteed way in.</p>
+      <div class="cmd"><div class="box"><pre id="vcmds"></pre><button class="copy" data-for="vcmds">Copy</button></div></div>
+    </section>
+    <section id="lowsec">
+      <h2>Also open</h2>
+      <p class="sub">Ports that need nothing from you right now.</p>
+      <div class="scroll"><table class="stack"><thead><tr><th>Port</th><th>Nmap says</th><th>What to do</th></tr></thead><tbody id="low"></tbody></table></div>
+    </section>
+  </div>
+</main>
+<footer class="band"><div class="wrap">Part of <a href="https://viceintelpro.gitbook.io/viceintelpro/">ViceIntel.pro</a> offensive security field notes. Suggestions come from simple rules about ports, service names and Nmap script output, so they can miss things. Only test systems you have written permission to test.</div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------------------------------------------------------------- links to the site
+const S = 'https://viceintelpro.gitbook.io/viceintelpro/', O = S + 'offensive-security/';
+const FP = O + 'enumeration/footprinting/enumeration/host-based/', T = O + 'tools-and-cheat-sheets/';
+const AD = O + 'active-directory/enumeration-and-attacks/', AC = O + 'attacking-common-services/';
+const CA = O + 'attacking-common-applications/', LRM = O + 'enumeration/footprinting/linux-remote-management-protocols';
+const K = {
+  ftp: ['FTP', FP + 'ftp'], aftp: ['Attacking FTP', AC + 'attacking-ftp'],
+  ssh: ['SSH', LRM + '#ssh'], hydra: ['Hydra', T + 'hydra'],
+  smtp: ['SMTP', FP + 'smtp'], mail: ['Attacking email services', AC + 'attacking-email-services'],
+  dns: ['DNS', FP + 'dns'], adns: ['Attacking DNS', AC + 'attacking-dns'], dig: ['Digging DNS', O + 'recon-and-osint/information-gathering-web/dns/digging-dns'],
+  fprint: ['Fingerprinting', O + 'recon-and-osint/information-gathering-web/fingerprinting'],
+  dirb: ['Directory busting', O + 'enumeration/directory-busting'], ffuf: ['Ffuf', O + 'enumeration/directory-busting/ffuf'],
+  vhost: ['Vhost fuzzing', O + 'enumeration/attacking-web-apps-with-ffuf/vhost-fuzzing'],
+  nikto: ['Nikto', O + 'enumeration/web-app-scanners/nikto'], burp: ['Burp Suite', O + 'web-attacks/web-proxies/burp-suite'],
+  tomcat: ['Tomcat discovery', CA + 'servlet-containers-software-development/tomcat-discovery-and-enumeration'],
+  atomcat: ['Attacking Tomcat', CA + 'servlet-containers-software-development/attacking-tomcat'],
+  jenkins: ['Jenkins discovery', CA + 'servlet-containers-software-development/jenkins-discovery-and-enumeration'],
+  wp: ['WordPress discovery', CA + 'content-management-systems/wordpress-discovery-and-enumeration'],
+  ssti: ['SSTI', O + 'web-attacks/server-side-template-injection-ssti'], flask: ['flask-unsign', T + 'flask-unsign'],
+  git: ['GitTools', T + 'gittools'],
+  kerbrute: ['Kerbrute', T + 'kerbrute'], impacket: ['Impacket', T + 'impacket'],
+  userlist: ['Making a target user list', AD + 'password-spraying-making-a-target-user-list'],
+  smb: ['SMB', FP + 'smb'], asmb: ['Attacking SMB', AC + 'attacking-smb'], nxc: ['NXC', T + 'nxc'],
+  smbmap: ['SMBMap', T + 'smbmap'], e4l: ['Enum4linux', T + 'enum4linux'],
+  llmnr: ['LLMNR and NBT-NS poisoning', AD + 'llmnr-and-nbt-ns-poisoning-from-linux'],
+  snmp: ['SNMP', FP + 'snmp'], telnet: ['Telnet', FP + 'telnet'],
+  ldapsearch: ['Ldapsearch', T + 'ldapsearch'], initdom: ['Initial enumeration of the domain', AD + 'initial-enumeration-of-the-domain'],
+  nfs: ['NFS', FP + 'nfs'], nfspe: ['NFS privilege escalation', O + 'privilege-escalation/linux/fundamental-privesc/nfs'],
+  imap: ['IMAP and POP3', FP + 'imap-pop3'],
+  mssql: ['MSSQL', FP + 'mssql'], sql: ['Attacking SQL databases', AC + 'attacking-sql-databases'], pusql: ['PowerUpSQL', T + 'powerupsql'],
+  oracle: ['Oracle TNS', FP + 'oracle-tns'], mysql: ['MySQL', FP + 'mysql'],
+  winrm: ['Windows remote management', O + 'enumeration/footprinting/windows-remote-management-protocols'],
+  rdp: ['Attacking RDP', AC + 'attacking-rdp'], ewinrm: ['Evil-WinRM', T + 'evil-winrm'],
+  ipmi: ['IPMI', FP + 'ipmi'], rsync: ['Rsync', LRM + '#rsync'], rserv: ['R-services', LRM + '#r-services'],
+  dicom: ['DICOM', FP + 'dicom'], dcmtk: ['DCMTK', T + 'dcmtk'], doctor: ["Writeup: Doctor's Orders", S + 'ctfs/tryhackme/aoc-2026-sq3-doctors-orders'],
+  docker: ['Docker', O + 'cloud-and-containers/containers/docker'], k8s: ['Kubernetes', O + 'cloud-and-containers/containers/kubernetes'],
+  adea: ['AD enumeration and attacks', O + 'active-directory/enumeration-and-attacks'], adcs: ['AD pentesting cheat sheet', O + 'active-directory/ad-pentesting-cheatsheet'],
+  bh: ['BloodHound', T + 'bloodhound'], kroast: ['Kerberoasting from Linux', AD + 'kerberoasting-from-linux'],
+  spray: ['Password spraying', AD + 'password-spraying-overview'], certipy: ['Certipy', T + 'certipy'],
+  nmap: ['Nmap', O + 'recon-and-osint/recon-tools/nmap'], misconf: ['Service misconfigurations', AC + 'service-misconfigurations'],
+};
+
+// ---------------------------------------------------------------- what each service means
+// rank: lower is "look here sooner". force: match by port number before the service name.
+const W = '/usr/share/seclists/';
+const DEF = [
+  {id:'winrm', name:'WinRM', ports:[5985,5986], force:1, rank:8,
+   start:'Keep WinRM for later: any domain credentials may give a shell here',
+   what:'Windows Remote Management, the service behind PowerShell remoting (5985 is HTTP, 5986 HTTPS). Nmap often labels it as a web server, but there is no website here.',
+   why:'An account that is an admin, or in the Remote Management Users group, gets a PowerShell shell here. Without credentials there is nothing to do yet.',
+   cmds:[['Check whether credentials work here','nxc winrm {ip} -u <user> -p <password>'],['Open a shell with them','evil-winrm -i {ip} -u <user> -p <password>']],
+   links:['ewinrm','winrm','nxc']},
+  {id:'winrm-int', ports:[47001], force:1, low:'Internal WinRM listener used by Windows itself. Nothing to do here.'},
+  {id:'adws', ports:[9389], force:1, low:'Active Directory Web Services: another sign of a Domain Controller.'},
+  {id:'rpc', name:'Windows RPC', ports:[135], force:1, rank:5,
+   start:'Try an RPC null session to list domain users',
+   what:'The Windows RPC endpoint mapper, which tells clients where other Windows services listen.',
+   why:'If null sessions are allowed, rpcclient lists users, groups and the password policy without any credentials.',
+   cmds:[['Connect with no username, then type enumdomusers','rpcclient -U "" -N {ip}']],
+   links:['smb','e4l']},
+  {id:'ftp', name:'FTP', ports:[21], re:/^(ssl\/)?ftps?$/, rank:3,
+   start:'Try anonymous FTP login on port {port}',
+   what:'File Transfer Protocol: a file server.',
+   why:'Anonymous login is a common misconfiguration. It can expose backups, configs or credentials, and a writable folder that a web server also serves can lead to code execution.',
+   cmds:[['Log in as "anonymous" with any password','ftp {ip} {port}'],['Download everything you can read','wget -m --no-passive ftp://anonymous:anonymous@{ip}:{port}/']],
+   links:['ftp','aftp'],
+   hints:[{re:/Anonymous FTP login allowed/i, boost:0, text:"Anonymous login works: Nmap's ftp-anon script logged in. Start here."},
+          {re:/vsftpd 2\.3\.4/i, text:'vsftpd 2.3.4 shipped with a backdoor (CVE-2011-2523).'},
+          {re:/ProFTPD 1\.3\.5/i, text:'ProFTPD 1.3.5 has the mod_copy file-copy flaw (CVE-2015-3306).'}]},
+  {id:'ssh', name:'SSH', ports:[22], re:/^ssh$/, rank:9,
+   start:'Keep SSH for later: try every username, password and key you find',
+   what:'Secure Shell: remote command-line login, usually to Linux.',
+   why:'Rarely the way in on its own. Its value comes later: credentials or keys found anywhere else are worth trying here. The version banner also tells you the OS release.',
+   cmds:[['Log in with credentials you found','ssh <user>@{ip} -p {port}'],['Check its settings and algorithms (optional)','ssh-audit {ip}:{port}']],
+   links:['ssh','hydra'],
+   hints:[{re:/OpenSSH ([2-6]\.\d|7\.[0-7])\b/i, text:'OpenSSH 7.7 and older allow username enumeration (CVE-2018-15473).'}]},
+  {id:'telnet', name:'Telnet', ports:[23,2323], re:/^telnet$/, rank:3,
+   start:'Connect to Telnet, identify the device, then try its default credentials',
+   what:'An old remote login with no encryption at all. Today it is mostly on routers, switches, printers, cameras and other embedded devices.',
+   why:'Factory default credentials are common, logins cross the network in clear text, and some Telnet servers have password-less root bypasses (CVE-2026-24061).',
+   cmds:[['Connect and read the banner (leave with Ctrl+] then quit)','telnet {ip} {port}'],['Try a list of known default credentials','hydra -C ' + W + 'Passwords/Default-Credentials/telnet-betterdefaultpasslist.txt -t 4 telnet://{ip}:{port}']],
+   links:['telnet','hydra'],
+   hints:[{re:/Microsoft.*telnet|Telnet Service/i, text:'Windows Telnet Server: Nmap can read the host and domain names from it without logging in.', cmd:['Read the host and domain names','nmap -p{port} --script telnet-ntlm-info {ip}']}]},
+  {id:'smtp', name:'SMTP', ports:[25,465,587], re:/^(ssl\/)?(smtp|smtps|submission)$/, rank:5,
+   start:'Use SMTP to check which usernames exist',
+   what:'A mail server, the part that sends and receives mail.',
+   why:'It can confirm which usernames exist (the VRFY and RCPT TO commands), which feeds password attacks. A misconfigured server relays mail for anyone.',
+   cmds:[['Talk to it by hand, then type VRFY root','nc -nv {ip} {port}'],['Check a list of usernames','smtp-user-enum -M VRFY -U users.txt -t {ip} -p {port}'],['Check for an open relay','nmap -p{port} --script smtp-open-relay {ip}']],
+   links:['smtp','mail']},
+  {id:'dns', name:'DNS', ports:[53], re:/^domain$/, rank:4,
+   start:'Ask the DNS server for a zone transfer of {domain}',
+   what:'A DNS server: it turns names into IP addresses.',
+   why:'A zone transfer hands you every hostname in the domain at once. Even without one, it confirms the domain name and can point to other hosts.',
+   cmds:[['Ask for a zone transfer (every record)','dig axfr {domain} @{ip}'],['Ask for any records it will share','dig any {domain} @{ip}']],
+   links:['dns','dig','adns']},
+  {id:'kerberos', name:'Kerberos', ports:[88,464], re:/^kerberos|^kpasswd/, rank:3,
+   start:'Find valid usernames with Kerberos, then look for accounts open to AS-REP roasting',
+   what:'Kerberos, the login system of a Windows domain. Port 464 is its password-change service.',
+   why:'Almost always means a Domain Controller. With no password at all you can test which usernames exist, and get a crackable hash for any account that skips pre-authentication (AS-REP roasting).',
+   cmds:[['Find which usernames exist (no password needed)','kerbrute userenum -d {domain} --dc {ip} ' + W + 'Usernames/xato-net-10-million-usernames.txt'],['Request hashes for accounts without pre-authentication','impacket-GetNPUsers {domain}/ -dc-ip {ip} -usersfile users.txt -no-pass -format hashcat']],
+   links:['kerbrute','impacket','userlist']},
+  {id:'smb', name:'SMB', ports:[139,445], re:/^(microsoft-ds|netbios-ssn)$|smb|samba/i, rank:2,
+   start:'Look for SMB shares you can open without a password',
+   what:'Windows file sharing (Samba on Linux). Port 139 is the older NetBIOS form of the same service.',
+   why:'Null sessions and the guest account can list shares, users and the password policy without credentials. Readable shares often hold scripts, configs and passwords.',
+   cmds:[['List shares without a password','smbclient -N -L //{ip}'],['Try a null session, then the guest account',"nxc smb {ip} -u '' -p '' --shares\nnxc smb {ip} -u guest -p '' --shares"],['Users, groups and password policy in one run','enum4linux-ng -A {ip}']],
+   links:['smb','asmb','nxc','smbmap','e4l'],
+   hints:[{re:/account_used: guest/i, boost:1, text:"Nmap's SMB scripts logged in as guest, so guest access is on. Try the guest command first."},
+          {re:/signing enabled but not required|message_signing: disabled/i, text:'SMB signing is not required. Logins captured on this network (for example with Responder) can be relayed to this host.', links:['llmnr']},
+          {re:/signing enabled and required|message_signing: required/i, text:"SMB signing is required, so relaying captured logins to this host won't work. One attack ruled out."},
+          {re:/Windows (XP|Vista|7|Server 2003|Server 2008)\b/i, text:'An old Windows version: check for EternalBlue (MS17-010).', cmd:['Check for MS17-010','nmap -p445 --script smb-vuln-ms17-010 {ip}']},
+          {re:/Samba smbd 3\.0\.(2[0-5])/i, text:'Samba 3.0.20 to 3.0.25 has the usermap_script command injection (CVE-2007-2447).'}]},
+  {id:'snmp', name:'SNMP', ports:[161], re:/^snmp/, rank:2,
+   start:'Try default SNMP community strings',
+   what:'Simple Network Management Protocol, used to monitor devices. It runs over UDP.',
+   why:'A default community string (a shared password such as "public") can leak usernames, running processes, installed software and network details.',
+   cmds:[['Guess the community string','onesixtyone -c ' + W + 'Discovery/SNMP/snmp.txt {ip}'],['Dump everything using "public"','snmpwalk -v2c -c public {ip}']],
+   links:['snmp']},
+  {id:'ldap', name:'LDAP', ports:[389,636,3268,3269], re:/^(ssl\/)?ldaps?$|globalcat/i, rank:3,
+   start:'Try an anonymous LDAP query for users and their descriptions',
+   what:'LDAP, the directory behind Active Directory. 636 and 3269 are the encrypted versions; 3268 is the global catalog.',
+   why:'If anonymous queries are allowed you can dump users, groups and account descriptions, where admins sometimes leave passwords.',
+   cmds:[["Find the domain's base name",'ldapsearch -x -H ldap://{ip} -s base namingcontexts'],['Try an anonymous dump of users','ldapsearch -x -H ldap://{ip} -b "{basedn}" "(objectClass=user)" sAMAccountName description']],
+   links:['ldapsearch','initdom']},
+  {id:'nfs', name:'NFS', ports:[2049], re:/^nfs/, rank:2,
+   start:'List the NFS shares anyone can mount',
+   what:'Network File System: file sharing between Linux and Unix hosts.',
+   why:'Exports are often mountable by anyone. Files inside can leak data, and a share without root_squash lets you plant files owned by root.',
+   cmds:[['List the exported shares','showmount -e {ip}'],['Mount one locally','mkdir -p mnt && sudo mount -t nfs {ip}:/<share> ./mnt -o nolock']],
+   links:['nfs','nfspe']},
+  {id:'rpcbind', ports:[111], re:/^rpcbind$/, low:'Lists the RPC services this host runs. Run rpcinfo -p {ip} and look for nfs or mountd.'},
+  {id:'imap', name:'IMAP / POP3', ports:[110,143,993,995], re:/^(ssl\/)?(imaps?|pop3s?)$/, rank:6,
+   start:'Keep the mail service for later: with credentials, read the mailbox',
+   what:'Mailbox access over IMAP or POP3. 993 and 995 are the encrypted versions.',
+   why:"With any user's credentials you can read their mail, which often holds more credentials or internal details.",
+   cmds:[['Read the banner (use the openssl line for 993 and 995)','nc -nv {ip} {port}\nopenssl s_client -connect {ip}:{port}'],['List mailboxes with credentials',"curl -k 'imaps://{ip}' --user <user>:<password>"]],
+   links:['imap','mail']},
+  {id:'mssql', name:'MSSQL', ports:[1433], re:/^ms-sql/, rank:4,
+   start:'Get MSSQL version details, then try credentials',
+   what:'Microsoft SQL Server.',
+   why:'Default, weak or reused credentials give query access, and from there often command execution (xp_cmdshell) or a captured password hash.',
+   cmds:[["Get the version and the host's names",'nmap -p{port} --script ms-sql-info,ms-sql-ntlm-info {ip}'],['Log in with Windows credentials','impacket-mssqlclient <user>@{ip} -windows-auth']],
+   links:['mssql','sql','pusql']},
+  {id:'oracle', name:'Oracle TNS', ports:[1521], re:/^oracle/, rank:4,
+   start:'Check the Oracle listener for default accounts',
+   what:'The Oracle database listener (TNS).',
+   why:'Older installs often keep default accounts and guessable database names (SIDs).',
+   cmds:[['Run every ODAT check','odat all -s {ip} -p {port}']], links:['oracle','sql']},
+  {id:'mysql', name:'MySQL', ports:[3306], re:/^mysql$/, rank:4,
+   start:'Try MySQL as root with no password',
+   what:'A MySQL or MariaDB database.',
+   why:'Weak or reused credentials give you the data directly, and sometimes file read or write on the server.',
+   cmds:[['Try root with no password','mysql -u root -h {ip} -P {port}']], links:['mysql','sql']},
+  {id:'rdp', name:'RDP', ports:[3389], re:/^ms-wbt-server$/, rank:8,
+   start:'Keep RDP for later: with credentials, log in to the desktop',
+   what:'Remote Desktop: a full graphical login to Windows.',
+   why:"Valid credentials give a desktop session. Nmap's rdp-ntlm-info script also reveals the host and domain names without logging in.",
+   cmds:[['Read the host and domain names','nmap -p{port} --script rdp-ntlm-info {ip}'],['Connect with credentials','xfreerdp /v:{ip} /u:<user> /p:<password> /cert:ignore']],
+   links:['winrm','rdp']},
+  {id:'ipmi', name:'IPMI', ports:[623], re:/asf-rmcp|ipmi/i, rank:2,
+   start:'Check IPMI: it hands out password hashes',
+   what:'IPMI: out-of-band server management (UDP), often on Dell iDRAC or HP iLO boards.',
+   why:'IPMI 2.0 gives anyone a crackable password hash for any valid username, and default credentials are common.',
+   cmds:[['Get the version','sudo nmap -sU -p623 --script ipmi-version {ip}'],['Dump hashes with Metasploit','msfconsole -q -x "use auxiliary/scanner/ipmi/ipmi_dumphashes; set RHOSTS {ip}; run"']],
+   links:['ipmi']},
+  {id:'rsync', name:'Rsync', ports:[873], re:/^rsync$/, rank:3,
+   start:'List the rsync shares',
+   what:'Rsync: a file synchronisation service.',
+   why:'Shares are often readable, and sometimes writable, without a password.',
+   cmds:[['List the shares','rsync --list-only rsync://{ip}/']], links:['rsync']},
+  {id:'rserv', name:'R-services', ports:[512,513,514], re:/^(exec|login|shell)$/, rank:3,
+   start:'Check the R-services for password-less trusted logins',
+   what:'R-services (rexec, rlogin, rsh): old Unix remote access.',
+   why:'They trust hosts and users listed in config files, which sometimes lets anyone log in without a password.',
+   cmds:[['Try to log in as root','rlogin {ip} -l root']], links:['rserv']},
+  {id:'dicom', name:'DICOM', ports:[104,11112], re:/dicom/i, rank:2,
+   start:'Check the DICOM service and whether it needs an AE title',
+   what:'DICOM: the protocol medical imaging systems (PACS) use to send and store scans.',
+   why:'Servers often accept uploads from any device that knows their name (its AE title). Uploaded files can reach scripts that process them.',
+   cmds:[["Check it's DICOM and whether it checks names",'nmap -p{port} --script dicom-ping {ip}'],['Test a connection with the default name','echoscu -v -aec ANY-SCP {ip} {port}']],
+   links:['dicom','dcmtk','doctor'],
+   hints:[{re:/Called AET check enabled/i, text:"The server only answers to its own AE title. Look for it in documents, photos and configs, as in the Doctor's Orders writeup, or guess it with dicom-brute."}]},
+  {id:'docker', name:'Docker API', ports:[2375,2376], re:/docker/i, rank:1,
+   start:'Check whether the Docker API answers without authentication',
+   what:'The Docker remote API.',
+   why:"If it answers without authentication you can start a container with the host's disk mounted, which means root on the host.",
+   cmds:[['Ask for the version','curl http://{ip}:{port}/version'],['List containers','docker -H tcp://{ip}:{port} ps']], links:['docker']},
+  {id:'k8s', name:'Kubernetes', ports:[6443,10250], re:/kubernetes|kubelet/i, rank:2,
+   start:'Check the Kubernetes API and kubelet for anonymous access',
+   what:'Kubernetes: 6443 is the API server, 10250 the kubelet agent on each node.',
+   why:'Anonymous access to either can expose secrets or let you run commands inside pods.',
+   cmds:[['Ask the kubelet for its pods','curl -sk https://{ip}:10250/pods'],['Ask the API server for its version','curl -sk https://{ip}:6443/version']], links:['k8s']},
+  {id:'vnc', name:'VNC', ports:[5900,5901], re:/^vnc/, rank:4, nopage:1, start:'Check whether VNC needs a password',
+   what:'VNC: remote desktop sharing.', why:'Often protected by a weak password, or none.',
+   cmds:[['Check its authentication','nmap -p{port} --script vnc-info {ip}']], links:[]},
+  {id:'redis', name:'Redis', ports:[6379], re:/^redis/, rank:2, nopage:1, start:'Check whether Redis answers without a password',
+   what:'Redis: an in-memory database.', why:'Often runs with no password, and can sometimes be made to write files on the server.',
+   cmds:[['Ask for server information','redis-cli -h {ip} -p {port} info']], links:[]},
+  {id:'pg', name:'PostgreSQL', ports:[5432], re:/^postgres/, rank:4, nopage:1, start:'Try PostgreSQL with default credentials',
+   what:'A PostgreSQL database.', why:'Default or reused credentials (postgres / postgres) give data access and sometimes command execution.',
+   cmds:[['Log in as postgres','psql -h {ip} -p {port} -U postgres']], links:[]},
+  {id:'mongo', name:'MongoDB', ports:[27017], re:/^mongod/, rank:3, nopage:1, start:'Check whether MongoDB allows access without credentials',
+   what:'A MongoDB database.', why:'Older installs allow access with no credentials at all.',
+   cmds:[['Connect','mongosh --host {ip} --port {port}']], links:[]},
+  {id:'elastic', name:'Elasticsearch', ports:[9200], re:/elastic/i, rank:3, nopage:1, start:'Check whether Elasticsearch is readable without authentication',
+   what:'The Elasticsearch search engine API.', why:'Often readable without authentication, exposing whatever it indexes.',
+   cmds:[['List its indexes',"curl 'http://{ip}:{port}/_cat/indices?v'"]], links:[]},
+  {id:'web', name:'Web', perPort:1, ports:[80,443,8000,8008,8080,8081,8443,8888], re:/^(ssl\/)?http/, rank:1,
+   start:'Explore the website on port {port}',
+   what:'A website or web application.',
+   why:'Web apps are the most common way in: hidden pages, login forms, file uploads and vulnerable software.',
+   cmds:[['See what it runs','whatweb {url}'],['Read the page and its headers','curl -i {url}'],['Find hidden pages and folders','ffuf -w ' + W + 'Discovery/Web-Content/common.txt -u {url}/FUZZ'],['Scan for known problems (noisy)','nikto -h {url}']],
+   links:['fprint','dirb','ffuf','burp','nikto'],
+   hints:[{re:/Apache httpd 2\.4\.49\b/i, text:'Apache 2.4.49 is vulnerable to path traversal, and to remote code execution when CGI is on (CVE-2021-41773).'},
+          {re:/Apache httpd 2\.4\.50\b/i, text:'Apache 2.4.50 has an incomplete fix for that path traversal (CVE-2021-42013).'},
+          {re:/Tomcat|Coyote/i, text:'Apache Tomcat: check /manager/html for default credentials. Access there lets you deploy a web shell.', links:['tomcat','atomcat']},
+          {re:/Jenkins/i, text:'Jenkins: check whether it needs a login. Its script console runs code on the server.', links:['jenkins']},
+          {re:/WordPress/i, text:'WordPress: enumerate plugins, themes and users with wpscan.', links:['wp']},
+          {re:/Werkzeug|gunicorn|Flask|Python\/\d/i, text:'A Python web app (Flask or similar). Test inputs for template injection (SSTI). If it uses Flask session cookies, try to crack their secret with flask-unsign.', links:['ssti','flask']},
+          {re:/Werkzeug/i, text:'Werkzeug: check whether the debug console at /console is exposed.'},
+          {re:/Microsoft IIS/i, text:'Microsoft IIS, a Windows web server. Add asp and aspx extensions when fuzzing.'},
+          {re:/http-git|Git repository found/i, text:'A .git folder is exposed. Download it and rebuild the source code.', links:['git']},
+          {re:/robots\.txt: \d+ disallowed/i, text:'robots.txt lists paths the site would rather hide.', cmd:['Read it','curl {url}/robots.txt']}]},
+  {id:'rpchigh', re:/^(msrpc|ncacn_http)$/, low:'Windows RPC endpoint. Nothing to do here directly.'},
+  {id:'wrapped', re:/^tcpwrapped$/, low:'Accepted the connection, then closed it (tcpwrapped). Usually nothing to do.'},
+];
+const BYID = Object.fromEntries(DEF.map(d => [d.id, d]));
+const COMMON_WEB = [80,443,3000,5000,7001,8000,8008,8080,8081,8088,8443,8888,9000,9090];
+
+// ---------------------------------------------------------------- parsing
+function parse(text) {
+  text = text.replace(/\r/g, '');
+  if (/<nmaprun/.test(text)) return parseXml(text);
+  const hosts = [];
+  let h = null, last = null, cols = null, hostScripts = false;
+  const host = (addr, name) => {
+    let x = hosts.find(y => addr && y.addr === addr);
+    if (!x) { x = {addr, name: name || '', ports: [], lines: [], notShown: 0, info: ''}; hosts.push(x); }
+    return x;
+  };
+  const addPort = (x, port, proto, state, service, version) => {
+    let p = x.ports.find(q => q.port === port && q.proto === proto);
+    if (!p) { p = {port, proto, state, service: service || '', version: version || '', scripts: []}; x.ports.push(p); }
+    else { p.service ||= service || ''; p.version ||= version || ''; }
+    return p;
+  };
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();          // pasted text is often indented (code blocks, chat, docs)
+    let m;
+    if ((m = line.match(/Nmap scan report for (\S+)(?: \(([^)]+)\))?/))) {
+      h = m[2] ? host(m[2], m[1]) : host(m[1]); last = null; hostScripts = false; continue;
+    }
+    if ((m = line.match(/^Host: (\S+) \(([^)]*)\)\s+Ports: (.*)/))) {          // greppable
+      const x = host(m[1], m[2]);
+      for (const e of m[3].split(/\t/)[0].split(', ')) {
+        const f = e.split('/');
+        if (f.length > 6 && /^\d+$/.test(f[0])) addPort(x, +f[0], f[2], f[1], f[4], f[6]);
+      }
+      continue;
+    }
+    if ((m = line.match(/Discovered open port (\d+)\/(tcp|udp) on (\S+)/))) {  // verbose / masscan
+      addPort(host(m[3]), +m[1], m[2], 'open'); continue;
+    }
+    if ((m = line.match(/^Open (\d+\.\d+\.\d+\.\d+):(\d+)/))) {               // RustScan
+      addPort(host(m[1]), +m[2], 'tcp', 'open'); continue;
+    }
+    if (!h && /^(PORT\s+STATE|\d+\/(tcp|udp)\s)/.test(line)) h = host('');
+    if (!h) continue;
+    if ((m = line.match(/^Not shown: (\d+)/))) { h.notShown += +m[1]; continue; }
+    if (/^PORT\s+STATE\s+SERVICE/.test(line)) {
+      cols = {svc: line.indexOf('SERVICE'), ver: line.search(/VERSION/), rsn: line.search(/REASON/)}; continue;
+    }
+    if ((m = line.match(/^(\d+)\/(tcp|udp)\s+(\S+)\s*(.*)$/))) {
+      let service = '', version = '';
+      const okCols = cols && line.length > cols.svc && /\s/.test(line[cols.svc - 1] || ' ');
+      if (okCols) {
+        const end = [cols.rsn, cols.ver].filter(i => i > cols.svc).sort((a, b) => a - b)[0];
+        service = line.slice(cols.svc, end > 0 ? end : undefined).trim();
+        if (cols.ver > 0) version = line.slice(cols.ver).trim();
+        if (/\s/.test(service)) { const parts = m[4].split(/\s+/); service = parts.shift(); version = parts.join(' '); }
+      } else {
+        const parts = m[4].split(/\s+/); service = parts.shift() || ''; version = parts.join(' ');
+      }
+      version = version.replace(/^(syn-ack|reset|conn-refused|no-response|udp-response|echo-reply)( ttl \d+)?\s*/, '');
+      last = addPort(h, +m[1], m[2], m[3], service.replace(/\?$/, ''), version);
+      hostScripts = false; continue;
+    }
+    if (/^Host script results/.test(line)) { hostScripts = true; last = null; continue; }
+    if ((m = line.match(/^Service Info: (.*)/))) { h.info += m[1] + ' '; last = null; continue; }
+    if (/^\|/.test(line)) { (hostScripts || !last ? h.lines : last.scripts).push(line); continue; }
+    if (/^(OS details|Running|Aggressive OS guesses):/.test(line)) h.lines.push(line);
+  }
+  return hosts.filter(x => x.ports.length);
+}
+
+function parseXml(text) {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  return [...doc.querySelectorAll('host')].map(hn => {
+    const addr = hn.querySelector('address[addrtype^=ipv]')?.getAttribute('addr') || '';
+    const name = hn.querySelector('hostname')?.getAttribute('name') || '';
+    const ports = [...hn.querySelectorAll('ports > port')].map(p => {
+      const s = p.querySelector('service');
+      const version = s ? ['product', 'version', 'extrainfo'].map(a => s.getAttribute(a)).filter(Boolean).join(' ') : '';
+      return {port: +p.getAttribute('portid'), proto: p.getAttribute('protocol'), state: p.querySelector('state')?.getAttribute('state') || '',
+              service: (s?.getAttribute('tunnel') === 'ssl' ? 'ssl/' : '') + (s?.getAttribute('name') || ''), version,
+              scripts: [...p.querySelectorAll('script')].map(x => '| ' + x.getAttribute('id') + ': ' + (x.getAttribute('output') || '').trim())};
+    });
+    const lines = [...hn.querySelectorAll('hostscript script')].map(x => '| ' + x.getAttribute('id') + ': ' + (x.getAttribute('output') || ''));
+    const notShown = [...hn.querySelectorAll('extraports')].reduce((a, e) => a + +e.getAttribute('count'), 0);
+    const os = hn.querySelector('osmatch')?.getAttribute('name');
+    return {addr, name, ports, lines: os ? lines.concat('OS details: ' + os) : lines, notShown, info: ''};
+  }).filter(x => x.ports.length);
+}
+
+// ---------------------------------------------------------------- analysis
+function classify(p) {
+  const svc = p.service.toLowerCase();
+  return DEF.find(d => d.force && d.ports?.includes(p.port))
+      || (svc && svc !== 'tcpwrapped' && DEF.find(d => d.re && d.re.test(svc)))
+      || DEF.find(d => d.ports?.includes(p.port))
+      || (svc === 'tcpwrapped' ? BYID.wrapped : null)
+      || (/microsoft-ds|netbios/i.test(p.version) ? BYID.smb : null)
+      || (COMMON_WEB.includes(p.port) ? Object.assign({}, BYID.web, {maybe: 1}) : null);
+}
+
+const CTF_TLD = /\b((?:[a-z0-9-]+\.)+(?:htb|thm|local|lab|vl|corp|internal|offsec))\b/gi;
+
+function analyse(h) {
+  const open = h.ports.filter(p => p.state === 'open' || (p.proto === 'udp' && p.state === 'open|filtered'));
+  const all = [h.info, h.lines.join('\n'), ...open.map(p => p.service + ' ' + p.version + '\n' + p.scripts.join('\n'))].join('\n');
+  open.forEach(p => { p.def = classify(p); p.text = p.service + ' ' + p.version + '\n' + p.scripts.join('\n'); });
+
+  let domain = (all.match(/Domain: ([A-Za-z0-9.-]+?)(?:0\.)?,/) || all.match(/Domain name: ([A-Za-z0-9.-]+)/) || all.match(/DNS_Domain_Name: ([A-Za-z0-9.-]+)/) || [])[1] || '';
+  const fqdn = (all.match(/FQDN: ([A-Za-z0-9.-]+)/) || all.match(/DNS_Computer_Name: ([A-Za-z0-9.-]+)/) || [])[1] || '';
+  const hostName = (h.info.match(/Host: ([^;\s]+)/) || [])[1] || '';
+  const names = new Set();
+  for (const m of all.matchAll(/Did not follow redirect to https?:\/\/([^\/\s:]+)/gi)) if (!/^\d+\.\d+\.\d+\.\d+$/.test(m[1])) names.add(m[1].toLowerCase());
+  for (const m of all.matchAll(CTF_TLD)) names.add(m[1].toLowerCase());
+  if (fqdn) names.add(fqdn.toLowerCase());
+  if (!domain && names.size) domain = [...names].sort((a, b) => a.split('.').length - b.split('.').length)[0];
+  const os = (all.match(/^\|\s+OS: ([^\n(]+)/m) || all.match(/OS details: ([^\n,]+)/) || [])[1]?.trim() || (h.info.match(/OS: ([^;]+)/) || [])[1] || '';
+
+  const has = n => open.some(p => p.port === n);
+  const web = open.some(p => p.def?.id === 'web');
+  let role;
+  if (has(88) && (has(389) || has(3268))) role = {k:'dc', t:'Windows Domain Controller', why:'Kerberos (88) and LDAP (389) together almost always mean a Domain Controller, the server that runs a Windows domain. Treat this as an Active Directory target.'};
+  else if (/Windows|Microsoft IIS/i.test(os + ' ' + h.info) || has(3389) || has(5985) || (has(445) && !/samba/i.test(all))) role = {k:'win', t: web ? 'Windows server with a website' : 'Windows server', why:'Windows services are open (SMB, RDP, WinRM or IIS) but no Kerberos, so this is probably a member server or workstation rather than a Domain Controller.'};
+  else if (/Linux|Ubuntu|Debian|CentOS|Red Hat|Fedora|Unix/i.test(all)) role = {k:'lin', t: web ? 'Linux server with a website' : 'Linux server', why: web ? 'The website is the most likely way in. SSH matters later, once you have credentials.' : 'Work through the services below. SSH matters later, once you have credentials.'};
+  else role = {k:'unk', t: web ? 'Server with a website' : 'Unknown host', why:'Nmap gave no clear operating system. The services below still show where to look.'};
+
+  const skew = (all.match(/clock-skew:.*?median: (-?[\dhms]+)/) || all.match(/clock-skew: (?:mean: )?(-?[\dhms]+)/) || [])[1] || '';
+  const skewMin = skew ? ((+(skew.match(/(\d+)h/) || [0, 0])[1]) * 60 + (+(skew.match(/(\d+)m/) || [0, 0])[1])) : 0;
+  const full = h.notShown + h.ports.length > 60000 || /nmap[^\n]*\s-p-/.test(state.text) || /-p\s?(1-)?65535/.test(state.text);
+  const versions = open.some(p => /\d/.test(p.version));
+  const udp = h.ports.some(p => p.proto === 'udp');
+  return {open, domain, fqdn, hostName, names: [...names], os, role, skew, skewMin, full, versions, udp};
+}
+
+// ---------------------------------------------------------------- rendering
+const state = {text: '', hosts: [], sel: 0};
+const fill = (s, c) => s.replace(/\{(\w+)\}/g, (m, k) => c[k] ?? m);
+const linkRow = keys => keys.length ? '<div class="links"><span>Read on ViceIntel.pro:</span>' + [...new Set(keys)].map(k => `<a href="${esc(K[k][1])}" target="_blank" rel="noopener">${esc(K[k][0])}</a>`).join('') + '</div>' : '';
+const cmdBlock = ([label, cmd], c) => `<div class="cmd"><div class="lab">${esc(label)}</div><div class="box"><pre>${esc(fill(cmd, c))}</pre><button class="copy">Copy</button></div></div>`;
+const searchQuery = v => {
+  const t = v.replace(/\([^)]*\)/g, ' ').split(/\s+/).filter(Boolean);
+  const i = t.findIndex(x => /^\d/.test(x) || /^v?\d+\.\d/.test(x));
+  if (i < 1) return '';
+  const prod = t.slice(0, i).filter(x => !/^(httpd|smbd|ftpd|sshd|server|daemon)$/i.test(x)).join(' ');
+  const ver = (t[i].match(/\d+(\.\d+){0,2}/) || [''])[0];
+  if (/^(windows|microsoft (windows|httpapi))/i.test(prod)) return '';   // OS banners, not products
+  return prod && ver ? prod + ' ' + ver : '';
+};
+
+function render() {
+  const v = $('verdict');
+  if (!state.hosts.length) {
+    v.innerHTML = '<p class="kind">Nothing to read yet</p><h2>Paste a scan to start</h2><p class="empty">Paste the output of any Nmap scan on the left, or pick an example. A quick port list works; a scan with <code>-sC -sV</code> gives much better suggestions.</p>';
+    $('out').hidden = true; return;
+  }
+  $('out').hidden = false;
+  const h = state.hosts[Math.min(state.sel, state.hosts.length - 1)];
+  const a = analyse(h);
+  const ip = $('ip').value.trim() || h.addr || '<target>';
+  const domain = $('domain').value.trim() || a.domain || '<domain>';
+  const base = {ip, domain, basedn: domain.startsWith('<') ? '<DC=domain,DC=local>' : domain.split('.').map(x => 'DC=' + x).join(',')};
+  $('ip').placeholder = h.addr ? 'From the scan: ' + h.addr : 'Not in the scan: type it';
+  $('domain').placeholder = a.domain ? 'From the scan: ' + a.domain : 'None found';
+
+  // group open ports into cards
+  const groups = new Map(), low = [], unknown = [];
+  for (const p of a.open) {
+    const d = p.def;
+    if (!d) { unknown.push(p); continue; }
+    if (d.low) { low.push([p, fill(d.low, {...base, port: p.port})]); continue; }
+    const key = d.perPort ? d.id + '-' + p.port : d.id;
+    if (!groups.has(key)) groups.set(key, {d, ports: []});
+    groups.get(key).ports.push(p);
+  }
+  const cards = [...groups.entries()].map(([key, g]) => {
+    const p0 = g.ports[0], text = g.ports.map(p => p.text).join('\n') + '\n' + h.lines.join('\n');
+    const c = {...base, port: p0.port};
+    if (g.d.id === 'web') {
+      const redirect = (p0.text.match(/Did not follow redirect to https?:\/\/([^\/\s:]+)/i) || [])[1];
+      const scheme = /ssl|https/.test(p0.service) || [443, 8443].includes(p0.port) ? 'https' : 'http';
+      const hn = redirect || ip;
+      c.host = redirect || (domain.startsWith('<') ? '<hostname>' : domain);
+      c.url = scheme + '://' + hn + ((scheme === 'http' && p0.port === 80) || (scheme === 'https' && p0.port === 443) ? '' : ':' + p0.port);
+      c.title = (p0.text.match(/http-title: ([^\n]+)/) || [])[1] || '';
+      c.redirect = redirect;
+    }
+    let rank = g.d.rank;
+    if (g.d.id === 'web' && a.role.k === 'dc') rank = 2.5;
+    if (g.d.maybe) rank = 2;
+    const hints = [];
+    if (g.d.maybe) hints.push({text:`Nmap didn't recognise this service (it guessed "${p0.service || 'unknown'}"), but port ${p0.port} is usually a web app such as Node, Gitea or Grafana. Open it in a browser first.`});
+    if (c.redirect) hints.push({text:`The site redirects to ${c.redirect}. Add that name to /etc/hosts first (the command is at the top of the page) or the site won't load, then look for other virtual hosts on the same server.`, cmd:['Fuzz for other virtual hosts (set -fs to the size of a wrong answer)', 'ffuf -w ' + W + 'Discovery/DNS/subdomains-top1million-5000.txt -u {url}/ -H "Host: FUZZ.{host}" -fs <size>'], links:['vhost']});
+    for (const hh of g.d.hints || []) if (hh.re.test(text)) { hints.push(hh); if (hh.boost !== undefined) rank = Math.min(rank, hh.boost); }
+    return {key, g, c, rank, hints};
+  }).sort((x, y) => x.rank - y.rank || x.g.ports[0].port - y.g.ports[0].port);
+
+  // verdict panel
+  const openTcp = a.open.filter(p => p.proto === 'tcp').length, openUdp = a.open.filter(p => p.proto === 'udp').length;
+  const cardOf = p => cards.find(cd => cd.g.ports.includes(p));
+  const chips = a.open.map(p => {
+    const cd = cardOf(p), cls = cd ? (cd.rank <= 3 ? 'hi' : 'mid') : '';
+    const label = p.port + (p.proto === 'udp' ? '/udp' : '') + ' ' + (cd ? cd.g.d.name : (p.service || '?'));
+    return cd ? `<a class="chip ${cls}" href="#c-${esc(cd.key)}">${esc(label)}</a>` : `<span class="chip">${esc(label)}</span>`;
+  }).join('');
+  const tips = [];
+  const hostsLine = [...new Set([domain.startsWith('<') ? '' : domain.toLowerCase(), ...a.names, a.fqdn.toLowerCase()].filter(Boolean))];
+  if (hostsLine.length && !ip.startsWith('<')) tips.push(`<li>Add the names this scan revealed to <code>/etc/hosts</code> so tools and browsers can reach them.${cmdBlock(['', `echo "{ip} ${hostsLine.join(' ')}" | sudo tee -a /etc/hosts`], base).replace('<div class="lab"></div>', '')}</li>`);
+  if (a.role.k === 'dc' && a.skewMin >= 5) tips.push(`<li>The server's clock is about ${esc(a.skew)} off from yours. Kerberos tools fail beyond 5 minutes, so sync first.${cmdBlock(['', 'sudo ntpdate {ip}'], base).replace('<div class="lab"></div>', '')}</li>`);
+  if (!a.full) tips.push(`<li>This looks like a partial port scan. Scan all 65,535 TCP ports so nothing is missed.${cmdBlock(['', 'nmap -p- --min-rate 1000 -oN all-ports.txt {ip}'], base).replace('<div class="lab"></div>', '')}</li>`);
+  if (!a.versions) tips.push(`<li>No version details yet. Run scripts and version detection on the open ports for much better suggestions.${cmdBlock(['', 'nmap -sC -sV -p' + a.open.filter(p => p.proto === 'tcp').map(p => p.port).join(',') + ' -oN details.txt {ip}'], base).replace('<div class="lab"></div>', '')}</li>`);
+  if (!a.udp) tips.push(`<li>No UDP results. A short UDP scan finds SNMP, IPMI and TFTP, which TCP scans never show.${cmdBlock(['', 'sudo nmap -sU --top-ports 50 -oN udp.txt {ip}'], base).replace('<div class="lab"></div>', '')}</li>`);
+  const meta = [domain.startsWith('<') ? '' : domain, a.hostName, ip.startsWith('<') ? '' : ip, a.os].filter(Boolean).map(esc).join(' · ');
+  v.innerHTML = `<p class="kind">This looks like a</p><h2>${esc(a.role.t)}</h2>${meta ? `<p class="meta">${meta}</p>` : ''}<p class="why">${esc(a.role.why)}</p>
+    <div class="chips">${chips}</div><p class="legend">${openTcp} open TCP${openUdp ? ', ' + openUdp + ' UDP' : ''} ports. Pink: look here first. Teal: worth checking. Grey: background noise.</p>
+    ${tips.length ? `<ul class="tips">${tips.join('')}</ul>` : ''}`;
+
+  // where to start
+  const start = [];
+  if (a.role.k === 'dc') start.push(`<li><a href="#c-ad">Treat it as Active Directory: follow the domain plan</a> <small>anonymous checks first, then usernames, then credentials</small></li>`);
+  for (const cd of cards) {
+    const extra = [cd.g.d.start.includes('{port}') ? '' : 'port ' + cd.g.ports.map(p => p.port).join(', '), cd.c.title && !/redirect|not found/i.test(cd.c.title) ? cd.c.title : ''].filter(Boolean).join(' · ');
+    start.push(`<li><a href="#c-${esc(cd.key)}">${esc(fill(cd.g.d.start, cd.c))}</a> <small>${esc(extra)}</small></li>`);
+  }
+  $('start').innerHTML = start.join('');
+
+  // cards
+  let html = '';
+  if (a.role.k === 'dc') {
+    html += `<article class="card ad" id="c-ad"><h3>Active Directory plan <span class="ports">${esc(domain)}</span></h3>
+      <p>Work outward from no access: anonymous checks first, then a list of usernames, then one set of credentials. Each step opens the next.</p>
+      <ol class="steps">
+        <li><b>No credentials yet.</b> Try everything anonymous: SMB null and guest sessions, an anonymous LDAP query, an RPC null session, Kerberos username checks and AS-REP roasting. The cards below have the commands.</li>
+        <li><b>You have usernames.</b> Read the password policy, then spray one common password at a time, staying under the lockout limit.
+          ${cmdBlock(['Read the lockout policy', "nxc smb {ip} -u '' -p '' --pass-pol"], base)}${cmdBlock(['Spray one password', "nxc smb {ip} -u users.txt -p '<password>' --continue-on-success"], base)}</li>
+        <li><b>You have credentials.</b> Map the domain, then look for Kerberoastable accounts and weak certificate templates.
+          ${cmdBlock(['Collect BloodHound data', 'bloodhound-python -d {domain} -u <user> -p <password> -ns {ip} -c All'], base)}${cmdBlock(['Kerberoast', 'impacket-GetUserSPNs {domain}/<user>:<password> -dc-ip {ip} -request'], base)}${cmdBlock(['Find vulnerable certificate templates', 'certipy find -u <user>@{domain} -p <password> -dc-ip {ip} -vulnerable'], base)}</li>
+      </ol>${linkRow(['adea', 'adcs', 'spray', 'bh', 'kroast', 'certipy'])}</article>`;
+  }
+  for (const cd of cards) {
+    const {d} = cd.g, ports = cd.g.ports;
+    const vers = [...new Set(ports.map(p => p.version).filter(Boolean))];
+    const hintHtml = cd.hints.map(hh => `<div class="hint">${esc(fill(hh.text, cd.c))}${hh.cmd ? cmdBlock(hh.cmd, cd.c) : ''}${hh.links ? linkRow(hh.links) : ''}</div>`).join('');
+    html += `<article class="card" id="c-${esc(cd.key)}"><h3>${esc(d.name)} <span class="ports">${esc(ports.map(p => p.port + '/' + p.proto).join(', '))}</span></h3>
+      ${vers.length ? `<p class="ver">${esc(vers.join(' | '))}</p>` : ''}${cd.c.title ? `<p class="ver">Page title: ${esc(cd.c.title)}</p>` : ''}
+      <p><b>What it is.</b> ${esc(d.what)}</p><p><b>Why it matters.</b> ${esc(d.why)}</p>${hintHtml}
+      ${d.cmds.map(x => cmdBlock(x, cd.c)).join('')}
+      ${d.nopage ? '<p class="nopage">No page on ViceIntel.pro for this service yet.</p>' : ''}${linkRow(d.links)}</article>`;
+  }
+  $('cards').innerHTML = html;
+
+  // versions
+  const q = [...new Set(a.open.map(p => searchQuery(p.version)).filter(Boolean))];
+  $('vsec').hidden = !q.length;
+  $('vcmds').textContent = q.map(x => 'searchsploit ' + x).join('\n');
+
+  // also open
+  const rows = low.map(([p, note]) => [p, note]).concat(unknown.map(p => [p, fill('Not recognised. Grab the banner with nc -nv {ip} {port}, then search for the name it gives.', {...base, port: p.port})]));
+  $('lowsec').hidden = !rows.length;
+  $('low').innerHTML = rows.map(([p, note]) => `<tr><td><code>${p.port}/${esc(p.proto)}</code></td><td>${esc((p.service + ' ' + p.version).trim() || '?')}</td><td>${esc(note)}</td></tr>`).join('');
+}
+
+function update() {
+  state.text = $('scan').value;
+  try { state.hosts = parse(state.text); } catch (e) { state.hosts = []; }
+  const sel = $('host');
+  $('hostwrap').hidden = state.hosts.length < 2;
+  if (state.hosts.length > 1) {
+    const prev = sel.value;
+    sel.innerHTML = state.hosts.map((x, i) => `<option value="${i}">${esc(x.addr || 'host ' + (i + 1))}${x.name ? ' (' + esc(x.name) + ')' : ''}</option>`).join('');
+    sel.value = prev && +prev < state.hosts.length ? prev : '0';
+  }
+  state.sel = +sel.value || 0;
+  render();
+  showStatus();
+}
+
+// what the page read, said right under the paste box (results may be off screen)
+function showStatus() {
+  const s = $('status'), text = state.text.trim();
+  s.classList.toggle('warn', !state.hosts.length && !!text);
+  if (!text) { s.textContent = 'Paste a scan above, or pick an example.'; return; }
+  if (!state.hosts.length) { s.textContent = 'No ports found yet. Paste the part of Nmap\'s output with lines like "22/tcp open ssh".'; return; }
+  const h = state.hosts[Math.min(state.sel, state.hosts.length - 1)];
+  const n = h.ports.filter(p => p.state === 'open' || (p.proto === 'udp' && p.state === 'open|filtered')).length;
+  const more = state.hosts.length > 1 ? ` (${state.hosts.length} hosts in this scan)` : '';
+  s.textContent = `Read ${n} open port${n === 1 ? '' : 's'} on ${h.addr || 'the target'}${more}. Results are below.`;
+}
+
+function analyseNow() {
+  clearTimeout(timer);
+  update();
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('verdict').scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+}
+
+// ---------------------------------------------------------------- examples
+const EX = [
+  {label:'Domain controller', note:'Forest, Hack The Box: full scan from the writeup on ViceIntel.pro, OS fingerprint trimmed', text:`Nmap scan report for 10.10.10.161
+Host is up (0.037s latency).
+Not shown: 65511 closed tcp ports (reset)
+PORT      STATE SERVICE      VERSION
+53/tcp    open  domain       Simple DNS Plus
+88/tcp    open  kerberos-sec Microsoft Windows Kerberos (server time: 2023-08-13 14:58:56Z)
+135/tcp   open  msrpc        Microsoft Windows RPC
+139/tcp   open  netbios-ssn  Microsoft Windows netbios-ssn
+389/tcp   open  ldap         Microsoft Windows Active Directory LDAP (Domain: htb.local, Site: Default-First-Site-Name)
+445/tcp   open               Windows Server 2016 Standard 14393 microsoft-ds (workgroup: HTB)
+464/tcp   open  kpasswd5?
+593/tcp   open  ncacn_http   Microsoft Windows RPC over HTTP 1.0
+636/tcp   open  tcpwrapped
+3268/tcp  open  ldap         Microsoft Windows Active Directory LDAP (Domain: htb.local, Site: Default-First-Site-Name)
+3269/tcp  open  tcpwrapped
+5985/tcp  open  http         Microsoft HTTPAPI httpd 2.0 (SSDP/UPnP)
+|_http-title: Not Found
+|_http-server-header: Microsoft-HTTPAPI/2.0
+9389/tcp  open  mc-nmf       .NET Message Framing
+47001/tcp open  http         Microsoft HTTPAPI httpd 2.0 (SSDP/UPnP)
+|_http-title: Not Found
+|_http-server-header: Microsoft-HTTPAPI/2.0
+49664/tcp open  msrpc        Microsoft Windows RPC
+49665/tcp open  msrpc        Microsoft Windows RPC
+49666/tcp open  msrpc        Microsoft Windows RPC
+49667/tcp open  msrpc        Microsoft Windows RPC
+49671/tcp open  msrpc        Microsoft Windows RPC
+49676/tcp open  ncacn_http   Microsoft Windows RPC over HTTP 1.0
+49677/tcp open  msrpc        Microsoft Windows RPC
+49684/tcp open  msrpc        Microsoft Windows RPC
+49703/tcp open  msrpc        Microsoft Windows RPC
+49943/tcp open  msrpc        Microsoft Windows RPC
+Service Info: Host: FOREST; OS: Windows; CPE: cpe:/o:microsoft:windows
+
+Host script results:
+|_clock-skew: mean: 2h26m49s, deviation: 4h02m32s, median: 6m47s
+| smb-security-mode:
+|   account_used: guest
+|   authentication_level: user
+|   challenge_response: supported
+|_  message_signing: required
+| smb2-security-mode:
+|   3:1:1:
+|_    Message signing enabled and required
+| smb-os-discovery:
+|   OS: Windows Server 2016 Standard 14393 (Windows Server 2016 Standard 6.3)
+|   Computer name: FOREST
+|   Domain name: htb.local
+|   Forest name: htb.local
+|   FQDN: FOREST.htb.local
+|_  System time: 2023-08-13T07:59:59-07:00`},
+  {label:'Linux web server', note:'Sightless, Hack The Box: scan from the writeup on ViceIntel.pro', text:`Nmap scan report for 10.10.11.32
+Host is up (0.045s latency).
+
+PORT   STATE SERVICE VERSION
+21/tcp open  ftp
+| fingerprint-strings:
+|   GenericLines:
+|     220 ProFTPD Server (sightless.htb FTP Server) [::ffff:10.10.11.32]
+|     Invalid command: try being more creative
+|_    Invalid command: try being more creative
+22/tcp open  ssh     OpenSSH 8.9p1 Ubuntu 3ubuntu0.10 (Ubuntu Linux; protocol 2.0)
+| ssh-hostkey:
+|   256 c9:6e:3b:8f:c6:03:29:05:e5:a0:ca:00:90:c9:5c:52 (ECDSA)
+|_  256 9b:de:3a:27:77:3b:1b:e1:19:5f:16:11:be:70:e0:56 (ED25519)
+80/tcp open  http    nginx 1.18.0 (Ubuntu)
+|_http-title: Did not follow redirect to http://sightless.htb/
+|_http-server-header: nginx/1.18.0 (Ubuntu)
+Service Info: OS: Linux; CPE: cpe:/o:linux:linux_kernel`},
+  {label:'Quick port list', note:'GreenHorn, Hack The Box: first port scan from the writeup, no versions yet', text:`PORT     STATE SERVICE
+22/tcp   open  ssh
+80/tcp   open  http
+3000/tcp open  ppp`},
+  {label:"Doctor's Orders", note:"TryHackMe AoC 2026 SQ3: rebuilt from the port table in the writeup", text:`Nmap scan report for 10.64.180.38
+Not shown: 65532 closed tcp ports (reset)
+PORT      STATE SERVICE VERSION
+22/tcp    open  ssh     OpenSSH 9.6p1 Ubuntu
+8080/tcp  open  http    gunicorn
+|_http-title: The CypherCreek Cyberspace
+11112/tcp open  dicom   DICOM
+| dicom-ping:
+|   dicom: DICOM Service Provider discovered!
+|_  config: Called AET check enabled
+Service Info: OS: Linux; CPE: cpe:/o:linux:linux_kernel`},
+];
+$('presets').insertAdjacentHTML('beforeend', EX.map((e, i) => `<button type="button" data-ex="${i}" aria-pressed="${i === 0}" title="${esc(e.note)}">${esc(e.label)}</button>`).join(''));
+$('presets').insertAdjacentHTML('afterend', `<p class="note" id="exnote">Example: ${esc(EX[0].note)}.</p>`);
+$('scan').value = EX[0].text;
+
+// ---------------------------------------------------------------- events
+let timer;
+$('scan').addEventListener('input', () => {
+  clearTimeout(timer); timer = setTimeout(update, 150);
+  const i = EX.findIndex(e => e.text === $('scan').value);
+  document.querySelectorAll('[data-ex]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.ex === i)));
+  $('exnote').textContent = i >= 0 ? 'Example: ' + EX[i].note + '.' : 'Your scan.';
+});
+$('go').addEventListener('click', analyseNow);
+$('scan').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); analyseNow(); } });
+['ip', 'domain'].forEach(id => $(id).addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(render, 150); }));
+$('host').addEventListener('change', () => { state.sel = +$('host').value || 0; render(); });
+$('presets').addEventListener('click', e => {
+  const b = e.target.closest('[data-ex]'); if (!b) return;
+  $('scan').value = EX[+b.dataset.ex].text;
+  $('ip').value = ''; $('domain').value = '';
+  $('scan').dispatchEvent(new Event('input', {bubbles: true}));
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('.copy'); if (!b) return;
+  const pre = b.dataset.for ? $(b.dataset.for) : b.parentElement.querySelector('pre');
+  const done = t => { b.textContent = t; setTimeout(() => { b.textContent = 'Copy'; }, 1600); };
+  navigator.clipboard.writeText(pre.textContent).then(() => done('Copied'), () => {
+    const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    done('Press Ctrl+C');
+  });
+});
+update();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
