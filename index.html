@@ -36,8 +36,14 @@ button:hover{background:#105d64}
 button[aria-pressed=true]{background:var(--aqua);color:#032a2d;border-color:var(--aqua)}
 button.primary{background:var(--pink);border-color:var(--pink);color:#2a0612;font-size:16px;padding:0 20px}
 button.primary:hover{background:#ff7099}
-.go{flex-wrap:nowrap;align-items:flex-start}
-#status{font-size:15px;color:#e7f5f3;padding-top:10px;margin:0}
+.go{align-items:flex-start}
+button.ghost{display:inline-flex;align-items:center;gap:7px;background:transparent;border:1px solid #3d8a90;color:#d7f1ee}
+button.ghost svg{width:15px;height:15px;flex:none}
+button.ghost:hover{background:#0d3f44;border-color:var(--pink);color:#fff}
+button.ghost:disabled{opacity:.45;cursor:default;background:transparent;border-color:#2a6b71;color:#a9d6d0}
+#status{flex:1 1 200px;font-size:15px;color:#e7f5f3;padding-top:10px;margin:0}
+#presets{gap:6px}
+#presets button{min-height:32px;padding:0 12px;font-size:13px;font-weight:600;border-radius:99px}
 #status.warn{color:#ffc2d4}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
 label{font-size:13px;color:#a9d6d0;display:block}
@@ -110,7 +116,7 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px}
       <div>
         <label for="scan">Nmap output (normal, greppable or XML)</label>
         <textarea id="scan" spellcheck="false" autocomplete="off" aria-describedby="status privacy"></textarea>
-        <div class="row go"><button type="button" id="go" class="primary">Analyze scan</button><span id="status" aria-live="polite"></span></div>
+        <div class="row go"><button type="button" id="go" class="primary">Analyze scan</button><button type="button" id="clear" class="ghost"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>Clear</button><span id="status" aria-live="polite"></span></div>
         <div class="row" id="presets"><span>Examples:</span></div>
         <div class="fields">
           <div><label for="ip">Target IP</label><input id="ip" autocomplete="off" spellcheck="false"></div>
@@ -657,6 +663,7 @@ function update() {
 // what the page read, said right under the paste box (results may be off screen)
 function showStatus() {
   const s = $('status'), text = state.text.trim();
+  $('clear').disabled = !text && !$('ip').value && !$('domain').value;
   s.classList.toggle('warn', !state.hosts.length && !!text);
   if (!text) { s.textContent = 'Paste a scan above, or pick an example.'; return; }
   if (!state.hosts.length) { s.textContent = 'No ports found yet. Paste the part of Nmap\'s output with lines like "22/tcp open ssh".'; return; }
@@ -759,11 +766,17 @@ $('scan').addEventListener('input', () => {
   clearTimeout(timer); timer = setTimeout(update, 150);
   const i = EX.findIndex(e => e.text === $('scan').value);
   document.querySelectorAll('[data-ex]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.ex === i)));
-  $('exnote').textContent = i >= 0 ? 'Example: ' + EX[i].note + '.' : 'Your scan.';
+  $('exnote').textContent = i >= 0 ? 'Example: ' + EX[i].note + '.' : '';
 });
 $('go').addEventListener('click', analyseNow);
 $('scan').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); analyseNow(); } });
-['ip', 'domain'].forEach(id => $(id).addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(render, 150); }));
+$('clear').addEventListener('click', () => {
+  $('scan').value = ''; $('ip').value = ''; $('domain').value = '';
+  $('scan').dispatchEvent(new Event('input', {bubbles: true}));
+  clearTimeout(timer); update();
+  $('scan').focus();
+});
+['ip', 'domain'].forEach(id => $(id).addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { render(); showStatus(); }, 150); }));
 $('host').addEventListener('change', () => { state.sel = +$('host').value || 0; render(); });
 $('presets').addEventListener('click', e => {
   const b = e.target.closest('[data-ex]'); if (!b) return;
