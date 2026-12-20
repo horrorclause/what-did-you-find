@@ -79,6 +79,7 @@ ol.start small{color:var(--mut);font-size:14px}
 .card b{font-weight:600}
 .hint{background:var(--hint);border-radius:8px;padding:10px 12px;margin:10px 0;font-size:15px}
 .hint pre{margin-top:8px}
+pre.said{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;border-left:3px solid var(--aqua)}
 .cmd{margin:12px 0}
 .lab{font-size:14px;color:var(--mut);margin-bottom:4px}
 .box{display:flex;gap:8px;align-items:stretch}
@@ -200,6 +201,7 @@ const K = {
   bh: ['BloodHound', T + 'bloodhound'], kroast: ['Kerberoasting from Linux', AD + 'kerberoasting-from-linux'],
   spray: ['Password spraying', AD + 'password-spraying-overview'], certipy: ['Certipy', T + 'certipy'],
   nmap: ['Nmap', O + 'recon-and-osint/recon-tools/nmap'], misconf: ['Service misconfigurations', AC + 'service-misconfigurations'],
+  nc: ['Netcat', T + 'netcat'], banner: ['Grabbing a banner', FP + 'telnet#grab-a-banner'],
 };
 
 // ---------------------------------------------------------------- what each service means
@@ -380,9 +382,17 @@ const DEF = [
           {re:/WordPress/i, text:'WordPress: enumerate plugins, themes and users with wpscan.', links:['wp']},
           {re:/Werkzeug|gunicorn|Flask|Python\/\d/i, text:'A Python web app (Flask or similar). Test inputs for template injection (SSTI). If it uses Flask session cookies, try to crack their secret with flask-unsign.', links:['ssti','flask']},
           {re:/Werkzeug/i, text:'Werkzeug: check whether the debug console at /console is exposed.'},
+          {re:/^(?![\s\S]*SimpleHTTP)[\s\S]*Error code explanation: \d/i, text:"Its error pages are the defaults from Python's built-in web server (http.server), whatever its Server header says. So this is probably a small custom Python app, and custom apps are usually the intended way in. Try every page, form and parameter, and test inputs for command and template injection.", links:['ssti']},
+          {re:/SimpleHTTP/i, text:"Python's SimpleHTTPServer serves files straight from a folder. Look for a directory listing and download anything interesting."},
           {re:/Microsoft IIS/i, text:'Microsoft IIS, a Windows web server. Add asp and aspx extensions when fuzzing.'},
           {re:/http-git|Git repository found/i, text:'A .git folder is exposed. Download it and rebuild the source code.', links:['git']},
           {re:/robots\.txt: \d+ disallowed/i, text:'robots.txt lists paths the site would rather hide.', cmd:['Read it','curl {url}/robots.txt']}]},
+  {id:'banner', name:'Custom service', perPort:1, rank:2,
+   start:'Connect to port {port} and read what it sends',
+   what:"A service Nmap couldn't name. It answers in plain text rather than as a website, so it is probably a custom program written for this host.",
+   why:'Custom services are often the intended way in. Read everything it sends: banners can leak names, versions, commands or credentials. Then type help and press Enter to see whether it takes commands.',
+   cmds:[['Connect and read what it sends (leave with Ctrl+C)','nc -nv {ip} {port}'],['Save what it sends in the first 5 seconds to a file','timeout 5 nc -nv {ip} {port} | tee port-{port}.txt']],
+   links:['nc','banner']},
   {id:'rpchigh', re:/^(msrpc|ncacn_http)$/, low:'Windows RPC endpoint. Nothing to do here directly.'},
   {id:'wrapped', re:/^tcpwrapped$/, low:'Accepted the connection, then closed it (tcpwrapped). Usually nothing to do.'},
 ];
@@ -390,8 +400,14 @@ const BYID = Object.fromEntries(DEF.map(d => [d.id, d]));
 const COMMON_WEB = [80,443,3000,5000,7001,8000,8008,8080,8081,8088,8443,8888,9000,9090];
 
 // ---------------------------------------------------------------- parsing
+// Nmap prints non-ASCII text as escaped UTF-8 bytes (\xE2\x80\x94 is an em dash). Turn those back into characters.
+const unx = s => s.replace(/(?:\\x[89a-f][0-9a-f])+/gi, m => {
+  const t = new TextDecoder().decode(new Uint8Array(m.slice(2).split('\\x').map(b => parseInt(b, 16))));
+  return t.includes('\uFFFD') ? m : t;
+});
+
 function parse(text) {
-  text = text.replace(/\r/g, '');
+  text = unx(text.replace(/\r/g, ''));
   if (/<nmaprun/.test(text)) return parseXml(text);
   const hosts = [];
   let h = null, last = null, cols = null, hostScripts = false;
@@ -455,6 +471,12 @@ function parse(text) {
   return hosts.filter(x => x.ports.length);
 }
 
+// one XML <script> as the "| id: ..." lines normal output would show, so both formats read the same
+const xmlLines = x => {
+  const id = x.getAttribute('id'), out = (x.getAttribute('output') || '').replace(/^\s*\n/, '').trimEnd().split('\n');
+  return out.length < 2 ? ['| ' + id + ': ' + out[0].trim()] : ['| ' + id + ':', ...out.map(l => '| ' + l.trimEnd())];
+};
+
 function parseXml(text) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
   return [...doc.querySelectorAll('host')].map(hn => {
@@ -465,9 +487,9 @@ function parseXml(text) {
       const version = s ? ['product', 'version', 'extrainfo'].map(a => s.getAttribute(a)).filter(Boolean).join(' ') : '';
       return {port: +p.getAttribute('portid'), proto: p.getAttribute('protocol'), state: p.querySelector('state')?.getAttribute('state') || '',
               service: (s?.getAttribute('tunnel') === 'ssl' ? 'ssl/' : '') + (s?.getAttribute('name') || ''), version,
-              scripts: [...p.querySelectorAll('script')].map(x => '| ' + x.getAttribute('id') + ': ' + (x.getAttribute('output') || '').trim())};
+              scripts: [...p.querySelectorAll('script')].flatMap(xmlLines)};
     });
-    const lines = [...hn.querySelectorAll('hostscript script')].map(x => '| ' + x.getAttribute('id') + ': ' + (x.getAttribute('output') || ''));
+    const lines = [...hn.querySelectorAll('hostscript script')].flatMap(xmlLines);
     const notShown = [...hn.querySelectorAll('extraports')].reduce((a, e) => a + +e.getAttribute('count'), 0);
     const os = hn.querySelector('osmatch')?.getAttribute('name');
     return {addr, name, ports, lines: os ? lines.concat('OS details: ' + os) : lines, notShown, info: ''};
@@ -485,12 +507,42 @@ function classify(p) {
       || (COMMON_WEB.includes(p.port) ? Object.assign({}, BYID.web, {maybe: 1}) : null);
 }
 
+// What the service sent back to each of Nmap's probes (its fingerprint-strings script), e.g. {NULL: [...], GetRequest: [...]}.
+// NULL means the service spoke first, as soon as Nmap connected.
+function probes(p) {
+  const out = {}; let on = false, cur = null;
+  for (const l of p.scripts) {
+    const s = l.replace(/^\|_?/, '');
+    if (/^ ?fingerprint-strings:/.test(s)) { on = true; cur = null; continue; }
+    if (/^ ?[a-z][\w.-]*:/i.test(s)) { on = false; continue; }        // the next script starts
+    if (!on) continue;
+    const m = s.match(/^ {2,3}(\w+):\s*$/);
+    if (m) { cur = out[m[1]] = []; continue; }
+    if (cur) cur.push(s.replace(/^ {4,5}/, '').trimEnd());
+  }
+  for (const k in out) { while (out[k].length && !out[k].at(-1)) out[k].pop(); if (!out[k].length) delete out[k]; }
+  return out;
+}
+const PROBE = {NULL:'as soon as Nmap connected', GenericLines:'when Nmap sent blank lines', GetRequest:'to a web request', HTTPOptions:'to a web request'};
+const SECRET = /pass(word|wd|phrase)?\b|credential|\bcreds?\b|secret|token|api[ _-]?key|private key|BEGIN [A-Z ]*KEY|\b[A-Z]{2,5}\{[^}\s]+\}/i;
+
+// Nmap couldn't name it: decide from what it sent back
+function refine(p, d) {
+  if (d && !d.maybe) return d;
+  const fp = p.fp, http = Object.values(fp).find(v => /^HTTP\/\d/.test(v[0]));
+  if (fp.NULL) { p.talk = ['NULL', fp.NULL]; return BYID.banner; }
+  if (http) return Object.assign({}, BYID.web, {httpLine: http[0]});
+  const other = Object.entries(fp)[0];
+  if (other) { p.talk = other; return BYID.banner; }
+  return d;
+}
+
 const CTF_TLD = /\b((?:[a-z0-9-]+\.)+(?:htb|thm|local|lab|vl|corp|internal|offsec))\b/gi;
 
 function analyse(h) {
   const open = h.ports.filter(p => p.state === 'open' || (p.proto === 'udp' && p.state === 'open|filtered'));
   const all = [h.info, h.lines.join('\n'), ...open.map(p => p.service + ' ' + p.version + '\n' + p.scripts.join('\n'))].join('\n');
-  open.forEach(p => { p.def = classify(p); p.text = p.service + ' ' + p.version + '\n' + p.scripts.join('\n'); });
+  open.forEach(p => { p.fp = probes(p); p.def = refine(p, classify(p)); p.text = p.service + ' ' + p.version + '\n' + p.scripts.join('\n'); });
 
   let domain = (all.match(/Domain: ([A-Za-z0-9.-]+?)(?:0\.)?,/) || all.match(/Domain name: ([A-Za-z0-9.-]+)/) || all.match(/DNS_Domain_Name: ([A-Za-z0-9.-]+)/) || [])[1] || '';
   const fqdn = (all.match(/FQDN: ([A-Za-z0-9.-]+)/) || all.match(/DNS_Computer_Name: ([A-Za-z0-9.-]+)/) || [])[1] || '';
@@ -503,11 +555,11 @@ function analyse(h) {
   const os = (all.match(/^\|\s+OS: ([^\n(]+)/m) || all.match(/OS details: ([^\n,]+)/) || [])[1]?.trim() || (h.info.match(/OS: ([^;]+)/) || [])[1] || '';
 
   const has = n => open.some(p => p.port === n);
-  const web = open.some(p => p.def?.id === 'web');
+  const web = open.some(p => p.def?.id === 'web'), custom = open.some(p => p.def?.id === 'banner');
   let role;
   if (has(88) && (has(389) || has(3268))) role = {k:'dc', t:'Windows Domain Controller', why:'Kerberos (88) and LDAP (389) together almost always mean a Domain Controller, the server that runs a Windows domain. Treat this as an Active Directory target.'};
   else if (/Windows|Microsoft IIS/i.test(os + ' ' + h.info) || has(3389) || has(5985) || (has(445) && !/samba/i.test(all))) role = {k:'win', t: web ? 'Windows server with a website' : 'Windows server', why:'Windows services are open (SMB, RDP, WinRM or IIS) but no Kerberos, so this is probably a member server or workstation rather than a Domain Controller.'};
-  else if (/Linux|Ubuntu|Debian|CentOS|Red Hat|Fedora|Unix/i.test(all)) role = {k:'lin', t: web ? 'Linux server with a website' : 'Linux server', why: web ? 'The website is the most likely way in. SSH matters later, once you have credentials.' : 'Work through the services below. SSH matters later, once you have credentials.'};
+  else if (/Linux|Ubuntu|Debian|CentOS|Red Hat|Fedora|Unix/i.test(all)) role = {k:'lin', t: web ? 'Linux server with a website' : 'Linux server', why: (custom ? 'The custom service' + (web ? ' and the website are the most likely ways in.' : ' is the most likely way in.') : web ? 'The website is the most likely way in.' : 'Work through the services below.') + ' SSH matters later, once you have credentials.'};
   else role = {k:'unk', t: web ? 'Server with a website' : 'Unknown host', why:'Nmap gave no clear operating system. The services below still show where to look.'};
 
   const skew = (all.match(/clock-skew:.*?median: (-?[\dhms]+)/) || all.match(/clock-skew: (?:mean: )?(-?[\dhms]+)/) || [])[1] || '';
@@ -524,7 +576,7 @@ const fill = (s, c) => s.replace(/\{(\w+)\}/g, (m, k) => c[k] ?? m);
 const linkRow = keys => keys.length ? '<div class="links"><span>Read on ViceIntel.pro:</span>' + [...new Set(keys)].map(k => `<a href="${esc(K[k][1])}" target="_blank" rel="noopener">${esc(K[k][0])}</a>`).join('') + '</div>' : '';
 const cmdBlock = ([label, cmd], c) => `<div class="cmd"><div class="lab">${esc(label)}</div><div class="box"><pre>${esc(fill(cmd, c))}</pre><button class="copy">Copy</button></div></div>`;
 const searchQuery = v => {
-  const t = v.replace(/\([^)]*\)/g, ' ').split(/\s+/).filter(Boolean);
+  const t = v.replace(/\([^)]*\)/g, ' ').replace(/([a-z])\/(v?\d)/gi, '$1 $2').split(/\s+/).filter(Boolean);   // "GridManager/1.6.1" reads as "GridManager 1.6.1"
   const i = t.findIndex(x => /^\d/.test(x) || /^v?\d+\.\d/.test(x));
   if (i < 1) return '';
   const prod = t.slice(0, i).filter(x => !/^(httpd|smbd|ftpd|sshd|server|daemon)$/i.test(x)).join(' ');
@@ -567,7 +619,7 @@ function render() {
       const hn = redirect || ip;
       c.host = redirect || (domain.startsWith('<') ? '<hostname>' : domain);
       c.url = scheme + '://' + hn + ((scheme === 'http' && p0.port === 80) || (scheme === 'https' && p0.port === 443) ? '' : ':' + p0.port);
-      c.title = (p0.text.match(/http-title: ([^\n]+)/) || [])[1] || '';
+      c.title = (p0.text.match(/http-title: ([^\n]+)/) || [])[1] || ((p0.fp.GetRequest || []).join('\n').match(/<title>([^<]+)<\/title>/i) || [])[1]?.trim() || '';
       c.redirect = redirect;
     }
     let rank = g.d.rank;
@@ -575,6 +627,16 @@ function render() {
     if (g.d.maybe) rank = 2;
     const hints = [];
     if (g.d.maybe) hints.push({text:`Nmap didn't recognise this service (it guessed "${p0.service || 'unknown'}"), but port ${p0.port} is usually a web app such as Node, Gitea or Grafana. Open it in a browser first.`});
+    if (g.d.httpLine) hints.push({text:`Nmap couldn't name this service, but it answered a web request with "${g.d.httpLine}". Treat it as a website.`});
+    if (g.d.id === 'banner') {
+      const [probe, said] = p0.talk;
+      c.said = said; c.when = PROBE[probe] || `to Nmap's ${probe} probe`;
+      const leak = said.find(l => SECRET.test(l));
+      if (leak) {
+        rank = 0; c.note = 'it gave something sensitive away';
+        hints.push({raw:1, text:`What it sent looks sensitive: "${leak.replace(/[\s|]+$/, '').slice(0, 100)}". Read all of it below before anything else, and try anything it gives you (usernames, passwords, keys) on the other services.`});
+      }
+    }
     if (c.redirect) hints.push({text:`The site redirects to ${c.redirect}. Add that name to /etc/hosts first (the command is at the top of the page) or the site won't load, then look for other virtual hosts on the same server.`, cmd:['Fuzz for other virtual hosts (set -fs to the size of a wrong answer)', 'ffuf -w ' + W + 'Discovery/DNS/subdomains-top1million-5000.txt -u {url}/ -H "Host: FUZZ.{host}" -fs <size>'], links:['vhost']});
     for (const hh of g.d.hints || []) if (hh.re.test(text)) { hints.push(hh); if (hh.boost !== undefined) rank = Math.min(rank, hh.boost); }
     return {key, g, c, rank, hints};
@@ -604,7 +666,7 @@ function render() {
   const start = [];
   if (a.role.k === 'dc') start.push(`<li><a href="#c-ad">Treat it as Active Directory: follow the domain plan</a> <small>anonymous checks first, then usernames, then credentials</small></li>`);
   for (const cd of cards) {
-    const extra = [cd.g.d.start.includes('{port}') ? '' : 'port ' + cd.g.ports.map(p => p.port).join(', '), cd.c.title && !/redirect|not found/i.test(cd.c.title) ? cd.c.title : ''].filter(Boolean).join(' · ');
+    const extra = [cd.g.d.start.includes('{port}') ? '' : 'port ' + cd.g.ports.map(p => p.port).join(', '), cd.c.title && !/redirect|not found/i.test(cd.c.title) ? cd.c.title : '', cd.c.note || ''].filter(Boolean).join(' · ');
     start.push(`<li><a href="#c-${esc(cd.key)}">${esc(fill(cd.g.d.start, cd.c))}</a> <small>${esc(extra)}</small></li>`);
   }
   $('start').innerHTML = start.join('');
@@ -625,10 +687,12 @@ function render() {
   for (const cd of cards) {
     const {d} = cd.g, ports = cd.g.ports;
     const vers = [...new Set(ports.map(p => p.version).filter(Boolean))];
-    const hintHtml = cd.hints.map(hh => `<div class="hint">${esc(fill(hh.text, cd.c))}${hh.cmd ? cmdBlock(hh.cmd, cd.c) : ''}${hh.links ? linkRow(hh.links) : ''}</div>`).join('');
+    const hintHtml = cd.hints.map(hh => `<div class="hint">${esc(hh.raw ? hh.text : fill(hh.text, cd.c))}${hh.cmd ? cmdBlock(hh.cmd, cd.c) : ''}${hh.links ? linkRow(hh.links) : ''}</div>`).join('');
+    const said = cd.c.said ? cd.c.said.slice(0, 24).join('\n') + (cd.c.said.length > 24 ? '\n…' : '') : '';
     html += `<article class="card" id="c-${esc(cd.key)}"><h3>${esc(d.name)} <span class="ports">${esc(ports.map(p => p.port + '/' + p.proto).join(', '))}</span></h3>
       ${vers.length ? `<p class="ver">${esc(vers.join(' | '))}</p>` : ''}${cd.c.title ? `<p class="ver">Page title: ${esc(cd.c.title)}</p>` : ''}
       <p><b>What it is.</b> ${esc(d.what)}</p><p><b>Why it matters.</b> ${esc(d.why)}</p>${hintHtml}
+      ${said ? `<div class="cmd"><div class="lab">What it sent ${esc(cd.c.when)}</div><pre class="said">${esc(said)}</pre></div>` : ''}
       ${d.cmds.map(x => cmdBlock(x, cd.c)).join('')}
       ${d.nopage ? '<p class="nopage">No page on ViceIntel.pro for this service yet.</p>' : ''}${linkRow(d.links)}</article>`;
   }
